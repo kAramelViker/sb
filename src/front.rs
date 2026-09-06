@@ -521,6 +521,7 @@ impl App {
         ui.separator();
 
         if ui.button("Save").clicked() {
+            if self.picked_path == None { return; }
             let _ = write_data(self.picked_path.clone(), self.storage.get_all());
         }
 
@@ -539,9 +540,6 @@ impl App {
     }
 
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Preferences").clicked() {
-            unimplemented!()
-        }
         if ui.button("Settings").clicked() {
             self.settings_window(ui)
         }
@@ -658,20 +656,6 @@ impl App {
 
 						donut_pie(ui, center, radius, thickness, &self.overview_map,
 						          format!("Total spent \n {:.2}", total));
-					});
-
-					Card::new().padding(5).heading("Quadrant B").show(ui, |ui| {
-						ui.label("B");
-					});
-
-					ui.end_row();
-
-					Card::new().padding(5).heading("Quadrant C").show(ui, |ui| {
-						ui.label("C");
-					});
-
-					Card::new().padding(5).heading("Quadrant D").show(ui, |ui| {
-						ui.label("D");
 					});
 					ui.end_row();
 				});
@@ -844,7 +828,7 @@ impl App {
             .resizable(false)
             .collapsible(false)
             .show(ui, |ui| {
-                ui.label("about");
+                ui.label("About this app");
             });
     }
 
