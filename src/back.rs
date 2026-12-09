@@ -62,88 +62,98 @@ impl AppStorage {
 		sort_by: SortBy,
 		se: SearchEntryEditor,
 	) -> Vec<PurchaseEntry> {
-		let mut entries: Vec<PurchaseEntry> = self.get_all().iter().cloned().collect();
-		entries.sort_by(|a, b| match sort_by {
-			SortBy::DateAsc => a.date.cmp(&b.date),
-			SortBy::DateDesc => b.date.cmp(&a.date),
-
-			SortBy::AmountAsc => a
-			.amount
-			.partial_cmp(&b.amount)
-			.unwrap_or(std::cmp::Ordering::Equal),
-			SortBy::AmountDesc => b
-			.amount
-			.partial_cmp(&a.amount)
-			.unwrap_or(std::cmp::Ordering::Equal),
-
-			SortBy::MerchantAsc => a.merchant.cmp(&b.merchant),
-			SortBy::MerchantDesc => b.merchant.cmp(&a.merchant),
-
-			SortBy::CategoryAsc => a.category.as_str().cmp(b.category.as_str()),
-			SortBy::CategoryDesc => b.category.as_str().cmp(a.category.as_str()),
-		});
-
-		let se_f_chrono = NaiveDate::from_ymd_opt(
+		let start = NaiveDate::from_ymd_opt(
 			se.date.year() as i32,
 			se.date.month() as u32,
 			se.date.day() as u32,
 		)
-		.expect("invalid start date")
-		.and_hms_opt(se.time.hour(), se.time.minute(), se.time.second())
-		.unwrap();
-
-		let se_t_chrono = NaiveDate::from_ymd_opt(
+		.and_then(|date| {
+			date.and_hms_opt(
+				se.time.hour(),
+				se.time.minute(),
+				se.time.second(),
+			)
+		});
+		
+		let end = NaiveDate::from_ymd_opt(
 			se.date_end.year() as i32,
 			se.date_end.month() as u32,
 			se.date_end.day() as u32,
 		)
-		.expect("invalid end date")
-		.and_hms_opt(se.time_end.hour(), se.time_end.minute(), se.time_end.second())
-		.unwrap();
-
-		let merchant_re = if se.merchant.trim().is_empty() {
-			None
-		} else {
-			Some(Regex::from_str(&se.merchant).unwrap())
+		.and_then(|date| {
+			date.and_hms_opt(
+				se.time_end.hour(),
+				se.time_end.minute(),
+				se.time_end.second(),
+			)
+		});
+		
+		// Invalid or reversed date ranges match nothing rather than panicking.
+		let (Some(start), Some(end)) = (start, end) else {
+			return Vec::new();
 		};
-
-		let amount_re = if se.amount_text.trim().is_empty() {
-			None
-		} else {
-			Some(Regex::from_str(&se.amount_text).unwrap())
+		if start > end {
+			return Vec::new();
+		}
+		
+		// Treat invalid search patterns as literal text instead of panicking.
+		let compile_optional = |text: &str| {
+			let text = text.trim();
+			if text.is_empty() {
+				None
+			} else {
+				Some(
+					Regex::new(text)
+					.unwrap_or_else(|_| Regex::new(&regex::escape(text)).unwrap()),
+				)
+			}
 		};
-
-		// only compile regex if category is not All
+		
+		let merchant_re = compile_optional(&se.merchant);
+		let amount_re = compile_optional(&se.amount_text);
+		let notes_re = compile_optional(&se.notes);
+		
 		let category_re = match se.category {
 			SpendingCategory::All => None,
-			_ => Some(Regex::from_str(se.category.as_str()).unwrap()),
+			_ => compile_optional(se.category.as_str()),
 		};
-
-		let notes_re = if se.notes.trim().is_empty() {
-			None
-		} else {
-			Some(Regex::from_str(&se.notes).unwrap())
-		};
-
-		let mut filtered: Vec<PurchaseEntry> = vec![];
-
-		for entry in entries {
-			let merchant_ok = merchant_re.as_ref().map_or(true, |re| re.is_match(&entry.merchant));
-			let amount_ok   = amount_re.as_ref().map_or(true, |re| re.is_match(&entry.amount.to_string()));
-			let category_ok = category_re.as_ref().map_or(true, |re| re.is_match(entry.category.as_str()));
-			let notes_ok    = notes_re.as_ref().map_or(true, |re| re.is_match(&entry.notes));
-
-			let date_ok = !(entry.date < se_f_chrono || entry.date > se_t_chrono);
-
-			let should_add = date_ok && merchant_ok && amount_ok && category_ok && notes_ok;
-
-			if should_add {
-				filtered.push(entry);
-			}
-		}
-
-		filtered
+		
+		let mut entries: Vec<PurchaseEntry> = self
+		.loaded_data
+		.iter()
+		.filter(|entry| {
+			entry.date >= start
+			&& entry.date <= end
+			&& merchant_re
+			.as_ref()
+			.is_none_or(|re| re.is_match(&entry.merchant))
+			&& amount_re
+			.as_ref()
+			.is_none_or(|re| re.is_match(&entry.amount.to_string()))
+			&& category_re
+			.as_ref()
+			.is_none_or(|re| re.is_match(entry.category.as_str()))
+			&& notes_re
+			.as_ref()
+			.is_none_or(|re| re.is_match(&entry.notes))
+		})
+		.cloned()
+		.collect();
+		
+		entries.sort_by(|a, b| match sort_by {
+			SortBy::DateAsc => a.date.cmp(&b.date),
+						SortBy::DateDesc => b.date.cmp(&a.date),
+						SortBy::AmountAsc => a.amount.total_cmp(&b.amount),
+						SortBy::AmountDesc => b.amount.total_cmp(&a.amount),
+						SortBy::MerchantAsc => a.merchant.cmp(&b.merchant),
+						SortBy::MerchantDesc => b.merchant.cmp(&a.merchant),
+						SortBy::CategoryAsc => a.category.as_str().cmp(b.category.as_str()),
+						SortBy::CategoryDesc => b.category.as_str().cmp(a.category.as_str()),
+		});
+		
+		entries
 	}
+	
 
 	}
 

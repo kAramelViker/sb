@@ -549,14 +549,18 @@ impl App {
     }
 
     fn open_file_dialog(&mut self) {
-        self.storage.purge();
-        if let Some(path) = rfd::FileDialog::new().pick_file() {
-            self.picked_path = Some(path.display().to_string());
-            for entry in parse_data(self.picked_path.clone()) {
-                self.storage.add(entry);
-            }
-        }
-    }
+		if let Some(path) = rfd::FileDialog::new().pick_file() {
+			let path = path.display().to_string();
+			let entries = parse_data(Some(path.clone()));
+			
+			self.storage.purge();
+			for entry in entries {
+				self.storage.add(entry);
+			}
+			
+			self.picked_path = Some(path);
+		}
+	}
 
     fn side_panel(&mut self, ui: &mut egui::Ui) {
         Card::new().heading("Tabs").show(ui, |ui| {
