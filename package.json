@@ -1,0 +1,8 @@
+{
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  },
+  "scripts": {
+      "dev": "concurrently \"cd expense-tracker && cargo run\" \"cd expense-tracker-frontend && npm start\""
+  }
+}
